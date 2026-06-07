@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>3D Cyber Recon Interface</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="grid-overlay"></div>
+
+    <div class="container">
+        <header>
+            <h1 class="neon-text">CYBER RECON PIPELINE</h1>
+            <p class="cyber-subtitle">Real-Time Multi-Engine Asset Aggregator</p>
+        </header>
+
+        <div class="search-box">
+            <input type="text" id="domainInput" placeholder="ENTER TARGET DOMAIN...">
+            <select id="scanMode">
+                <option value="light">LIGHT SCAN (FAST)</option>
+                <option value="deep">DEEP SCAN (ULTRA)</option>
+            </select>
+            <button id="scanBtn" onclick="triggerCyberScan()">INITIALIZE</button>
+        </div>
+
+        <div class="cyber-progress-card" id="progressWrapper" style="display: none;">
+            <div class="progress-details">
+                <span id="currentStatus" class="neon-green">Awaiting Core Systems...</span>
+                <span id="progressPercent">0%</span>
+            </div>
+            <div class="progress-track">
+                <div class="progress-fill" id="progressBar"></div>
+            </div>
+        </div>
+
+        <div class="dashboard-wrapper">
+            <div class="cyber-panel">
+                <div class="panel-header">
+                    <h3>LIVE DISCOVERED TARGETS</h3>
+                    <div class="badge">COUNT: <span id="count">0</span></div>
+                </div>
+                <div id="resultsBox" class="results-grid">
+                    <div class="placeholder-text">SYSTEM IDLE // AWAITING INBOUND TARGET INTERCEPT</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function triggerCyberScan() {
+            let domain = document.getElementById("domainInput").value.trim();
+            let mode = document.getElementById("scanMode").value;
+            
+            if(!domain) {
+                alert("Target validation failed! Please enter a domain.");
+                return;
+            }
+
+            let resultsBox = document.getElementById("resultsBox");
+            resultsBox.innerHTML = "";
+            document.getElementById("count").innerText = "0";
+            document.getElementById("progressWrapper").style.display = "block";
+            
+            // Set handles deduplication instantly in memory
+            let uniqueSubs = new Set();
+
+            const eventSource = new EventSource(`/api/start?domain=${domain}&mode=${mode}`);
+
+            eventSource.onmessage = function(event) {
+                let data = event.data;
+
+                if (data.startsWith("STATUS:")) {
+                    document.getElementById("currentStatus").innerText = data.replace("STATUS:", "");
+                }
+                else if (data.startsWith("PROGRESS:")) {
+                    let percent = data.replace("PROGRESS:", "");
+                    document.getElementById("progressBar").style.width = percent + "%";
+                    document.getElementById("progressPercent").innerText = percent + "%";
+                }
+                else if (data.startsWith("SUBDOMAIN:")) {
+                    let sub = data.replace("SUBDOMAIN:", "");
+                    
+                    if (!uniqueSubs.has(sub)) {
+                        uniqueSubs.add(sub);
+                        document.getElementById("count").innerText = uniqueSubs.size;
+                        
+                        // Append newly found subdomain to UI instantly
+                        let card = document.createElement("div");
+                        card.className = "subdomain-card animated-fade-in";
+                        card.innerHTML = `<span class="neon-dot"></span><p>${sub}</p>`;
+                        resultsBox.appendChild(card);
+                        
+                        // Keep viewport pinned to newest discovery
+                        resultsBox.scrollTop = resultsBox.scrollHeight;
+                    }
+                }
+                else if (data.startsWith("COMPLETE:")) {
+                    document.getElementById("currentStatus").innerText = data.replace("COMPLETE:", "");
+                    document.getElementById("currentStatus").className = "neon-green glitched";
+                    eventSource.close();
+                }
+            };
+
+            eventSource.onerror = function() {
+                eventSource.close();
+            };
+        }
+    </script>
+</body>
+</html>
